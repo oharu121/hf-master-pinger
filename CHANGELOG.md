@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-31
+
+### Added
+
+- Discord alerts when n8n stays down, when a restart is held, and on recovery
+- A restart is held when a sleeping Space could take n8n's slot
+- `DRY_RUN` mode, on by default
+
+### Changed
+
+- Runs as a Cloudflare Worker with one hourly Cron Trigger, not as a Hugging Face Space
+- At most 2 restarts until n8n is ready again
+- Other Spaces are pinged every 6 hours
+
+### Removed
+
+- The Python app, its dashboard and the Space deploy workflow
+- Pings to `keiba-oracle`, `rag-demo`, `rich-chat-demo`, `discord-gemini-bot` and `oharu-openclaw`
+
 ## [0.3.0] - 2026-01-27
 
 ### Added

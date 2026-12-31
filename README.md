@@ -1,144 +1,62 @@
----
-title: HF Master Pinger
-emoji: 🏓
-colorFrom: blue
-colorTo: green
-sdk: docker
-app_file: app.py
-python_version: "3.12"
----
-
 # HF Master Pinger
 
-A centralized pinger service that keeps multiple Hugging Face Spaces alive by pinging them on independent schedules.
+A Cloudflare Worker that keeps chosen Hugging Face Spaces awake, checks that n8n can reach its database, and restarts n8n when it cannot. It runs on the Workers free plan and holds no Hugging Face slot.
 
-## Architecture
+## What it does
 
-```
-                    ┌─────────────────┐
-                    │  Master Pinger  │
-                    │   (this Space)  │
-                    └────────┬────────┘
-                             │
-         ┌───────────────────┼───────────────────┐
-         │                   │                   │
-         ▼                   ▼                   ▼
-   ┌──────────┐       ┌──────────┐       ┌──────────┐
-   │ Discord  │       │   RAG    │       │   LLM    │
-   │   Bot    │       │  Space   │       │ Backend  │
-   └──────────┘       └──────────┘       └──────────┘
-```
+One Cron Trigger runs at minute 7 of every hour (UTC):
 
-## How It Works
+1. Read the stage of every public Space of the account.
+2. Call n8n's `/healthz/readiness`. This request also keeps n8n awake.
+3. After 3 failures in a row, restart n8n, at most twice until it is ready again.
+4. Every 6 hours, call `/healthz` on the other Spaces in `KEEP_AWAKE`. Free Spaces sleep after 48 hours without use.
 
-1. **GAS (Google Apps Script)** pings Master every 3-5 min to wake it
-2. **Master** autonomously pings all workers on their configured intervals
-3. **Self-ping** keeps Master alive between external pings
-4. **All Spaces stay alive** without individual external pings
+Alerts go to a Discord webhook when a problem starts, when it changes, and when n8n is ready again.
 
-## Features
+## When a restart is held
 
-| Feature | Description |
-|---------|-------------|
-| Per-worker intervals | Each worker has its own ping frequency |
-| Retry with backoff | 3 retries with exponential backoff (5s, 10s, 20s) |
-| 120s timeout | Handles cold-start delays |
-| Self-ping | Keeps master alive independently |
-| Status dashboard | Gradio UI showing worker health |
-| Auto-restart | Automatically restart Spaces after consecutive health check failures |
+A free account can run 3 Spaces at once. If all 3 slots are in use and another Space is asleep, a restart could let that Space take n8n's slot. The Worker then holds the restart and names the sleeping Space. Pause that Space and the restart goes ahead on the next run.
+
+n8n is never restarted while it is building, starting, paused or asleep, or when its stage cannot be read. Private Spaces are not visible to the Worker.
 
 ## Configuration
 
-Edit `main.py` to configure workers. There are two types of workers:
+Variables in `wrangler.jsonc`:
 
-### Keep-Alive Pings
+| Variable | Meaning |
+| --- | --- |
+| `DRY_RUN` | Only `"false"` turns restarts on. Any other value reports them without requesting them |
+| `N8N_READINESS_URL` | The readiness address to check |
+| `KEEP_AWAKE` | JSON array of the other Spaces to keep awake |
+| `PING_EVERY_HOURS` | How often to call them |
 
-Simple health checks to prevent Spaces from sleeping:
+Set `DRY_RUN` to `"true"` during an n8n upgrade, so a database migration is not interrupted.
 
-```python
-WORKERS = [
-    {"url": "https://your-space.hf.space/health", "interval_minutes": 5},
-    {"url": "https://another-space.hf.space/healthz", "interval_minutes": 10},
-]
+Secrets, entered with `pnpm exec wrangler secret put <NAME>`:
+
+| Secret | Meaning |
+| --- | --- |
+| `HF_RESTART_TOKEN` | A fine-grained Hugging Face token with write access to the n8n Space only |
+| `DISCORD_WEBHOOK_URL` | Where alerts are sent |
+
+## Development
+
+```bash
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm dev
 ```
 
-### DB Readiness Monitoring with Auto-Restart
+With `pnpm dev` running, trigger one run by hand. It calls the real Spaces, and `DRY_RUN` keeps it from restarting anything:
 
-For Spaces that need database connectivity monitoring and automatic restart on failure, add `space_id`:
-
-```python
-WORKERS = [
-    # Keep-alive (prevents sleep)
-    {"url": "https://your-space.hf.space/health", "interval_minutes": 5},
-    # DB readiness monitoring (triggers restart on failure)
-    {
-        "url": "https://your-space.hf.space/healthz/readiness",
-        "interval_minutes": 60,
-        "space_id": "username/space-name",
-    },
-]
+```bash
+curl "http://localhost:8787/cdn-cgi/local/scheduled"
 ```
-
-This pattern allows you to:
-- Keep a Space awake with frequent pings (5 min)
-- Monitor DB health less frequently (60 min)
-- Auto-restart after 3 consecutive DB check failures
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `url` | Required | Health check endpoint URL |
-| `interval_minutes` | Required | Ping frequency in minutes |
-| `space_id` | None | HF Space ID for auto-restart (e.g., `username/space-name`) |
-| Failure threshold | 3 | Consecutive failures before auto-restart |
-
-**Requirements for auto-restart:**
-- `HF_RESTART_TOKEN` environment variable with write permission
-- Generate token at https://huggingface.co/settings/tokens
-
-## Endpoints
-
-| Endpoint | Description |
-|----------|-------------|
-| `/` | Gradio status dashboard |
-| `/health` | Health check (returns `{"status": "alive"}`) |
-| `/status` | JSON status with uptime and worker info |
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Runtime | Python 3.12 |
-| Web Framework | FastAPI |
-| Scheduler | APScheduler |
-| HTTP Client | httpx |
-| UI | Gradio |
-| Package Manager | uv |
 
 ## Deployment
 
-### HuggingFace Spaces
-
-1. Fork this repository
-2. Create a new HF Space with Docker SDK
-3. Connect your GitHub repository
-4. Set up GitHub secrets:
-   - `HF_TOKEN`: Your HuggingFace token
-5. Set up GitHub variables:
-   - `HF_USERNAME`: Your HuggingFace username
-   - `HF_SPACE_NAME`: Your Space name
-
-### Local Development
-
-```bash
-# Install dependencies
-uv sync
-
-# Run type checking
-uv run pyright
-
-# Start the app
-uv run python app.py
-```
+Deploys are run by hand with `pnpm run deploy`. Merging to `main` deploys nothing.
 
 ## License
 
