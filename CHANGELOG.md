@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Discord alerts when n8n stays down, when a restart is held, and on recovery
 - A restart is held when a sleeping Space could take n8n's slot
-- `DRY_RUN` mode, on by default
+- `DRY_RUN` mode, which reports restarts without requesting them
 
 ### Changed
 

@@ -11,7 +11,7 @@
   "observability": { "enabled": true },
   "vars": {
     // "true" reports restarts to Discord without requesting them.
-    "DRY_RUN": "true",
+    "DRY_RUN": "false",
     "N8N_READINESS_URL": "https://oharu121-n8n-workflow.hf.space/healthz/readiness",
     // Other Spaces to keep awake, as a JSON array of names.
     "KEEP_AWAKE": "[\"agentic-sql-poc\"]",

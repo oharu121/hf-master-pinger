@@ -45,10 +45,10 @@ Secrets, entered with `pnpm exec wrangler secret put <NAME>`:
 pnpm install
 pnpm test
 pnpm typecheck
-pnpm dev
+pnpm dev --var DRY_RUN:true
 ```
 
-With `pnpm dev` running, trigger one run by hand. It calls the real Spaces, and `DRY_RUN` keeps it from restarting anything:
+With `pnpm dev` running, trigger one run by hand. It calls the real Spaces. Start it with `--var DRY_RUN:true`, so it cannot restart anything:
 
 ```bash
 curl "http://localhost:8787/cdn-cgi/local/scheduled"
