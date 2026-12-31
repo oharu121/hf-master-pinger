@@ -1,11 +1,7 @@
-# Python-generated files
-__pycache__/
-*.py[oc]
-build/
-dist/
-wheels/
-*.egg-info
+node_modules/
+.wrangler/
+worker-configuration.d.ts
 
-# Virtual environments
-.venv
-.env
+# Local secrets
+.dev.vars*
+.env*
