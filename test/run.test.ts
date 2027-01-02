@@ -59,6 +59,7 @@ function setup(options: {
     replies,
     run: (hour = 7) => runOnce(env, at(hour), deps),
     state: () => JSON.parse(kv.get("state")!),
+    pings: () => JSON.parse(kv.get("pings") ?? "{}"),
     to: (url: string) => calls.filter((call) => call.url === url),
   };
 }
@@ -193,4 +194,69 @@ test("sleeping n8n is woken through /healthz", async () => {
   await t.run();
   expect(t.to(`${N8N}/healthz`)).toHaveLength(1);
   expect(t.to(`${N8N}/healthz/readiness`)).toHaveLength(0);
+});
+
+const unavailable: Reply = () => new Response("<h1>Space is down</h1>", { status: 503 });
+
+test("the second failed call to a kept Space alerts once, with the stage and the answer", async () => {
+  const t = setup({ stages: { "agentic-sql-poc": "SLEEPING" }, replies: { [POC]: unavailable } });
+  await t.run(6);
+  expect(t.to(DISCORD)).toHaveLength(0);
+  await t.run(12);
+  await t.run(18);
+  expect(t.to(DISCORD)).toHaveLength(1);
+  const body = t.to(DISCORD)[0]!.body;
+  expect(body).toContain("agentic-sql-poc failed 2 calls in a row");
+  expect(body).toContain("SLEEPING");
+  expect(body).toContain("503 Space is down");
+  expect(t.to(RESTART)).toHaveLength(0);
+  expect(t.state().failures).toBe(0);
+});
+
+test("a kept Space that answers again is reported once and forgotten", async () => {
+  const t = setup({ replies: { [POC]: unavailable } });
+  await t.run(0);
+  await t.run(6);
+  t.replies[POC] = () => new Response("ok");
+  await t.run(12);
+  await t.run(18);
+  expect(t.to(DISCORD)).toHaveLength(2);
+  expect(t.to(DISCORD)[1]!.body).toContain("answers again");
+  expect(t.pings()).toEqual({});
+});
+
+test("one failed call followed by a good one sends nothing", async () => {
+  const t = setup({ replies: { [POC]: unavailable } });
+  await t.run(0);
+  t.replies[POC] = () => new Response("ok");
+  await t.run(6);
+  expect(t.to(DISCORD)).toHaveLength(0);
+  expect(t.pings()).toEqual({});
+});
+
+test("an alert that Discord refuses is sent again on the next run", async () => {
+  const t = setup({ replies: { [POC]: unavailable, [DISCORD]: () => new Response("", { status: 429 }) } });
+  await t.run(0);
+  await t.run(6);
+  expect(t.pings()).toEqual({ "agentic-sql-poc": { failures: 2, alerted: false } });
+  t.replies[DISCORD] = () => new Response(null, { status: 204 });
+  await t.run(12);
+  expect(t.pings()).toEqual({ "agentic-sql-poc": { failures: 3, alerted: true } });
+});
+
+test("a kept Space asleep without a free slot alerts without being called", async () => {
+  const t = setup({ stages: { "agentic-sql-poc": "SLEEPING", "rag-demo": "RUNNING", "hf-master-pinger": "RUNNING" } });
+  await t.run(0);
+  await t.run(6);
+  expect(t.to(POC)).toHaveLength(0);
+  expect(t.to(DISCORD)[0]!.body).toContain("3 of 3 slots");
+});
+
+test("a paused kept Space is neither called nor reported", async () => {
+  const t = setup({ stages: { "agentic-sql-poc": "PAUSED" } });
+  await t.run(0);
+  await t.run(6);
+  await t.run(12);
+  expect(t.to(POC)).toHaveLength(0);
+  expect(t.to(DISCORD)).toHaveLength(0);
 });

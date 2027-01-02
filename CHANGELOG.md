@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2027-01-03
+
+### Added
+
+- A Discord alert after 2 failed calls in a row to a kept Space, and another when it answers again
+- Failed calls log the Space's stage and the start of the error message
+
+### Changed
+
+- Kept Spaces are called every hour instead of every 6 hours
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

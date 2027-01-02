@@ -15,6 +15,6 @@
     "N8N_READINESS_URL": "https://oharu121-n8n-workflow.hf.space/healthz/readiness",
     // Other Spaces to keep awake, as a JSON array of names.
     "KEEP_AWAKE": "[\"agentic-sql-poc\"]",
-    "PING_EVERY_HOURS": "6"
+    "PING_EVERY_HOURS": "1"
   }
 }
