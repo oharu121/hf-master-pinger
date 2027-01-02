@@ -7,6 +7,8 @@ const TIMEOUT_MS = 120_000;
 const API_TIMEOUT_MS = 30_000;
 const RETRY_DELAY_MS = 15_000;
 const STATE_KEY = "state";
+const PINGS_KEY = "pings";
+const DETAIL_LENGTH = 200;
 
 export type Env = {
   STATE: Pick<KVNamespace, "get" | "put">;
@@ -71,14 +73,32 @@ export async function checkReady(url: string, deps: Deps): Promise<boolean> {
   return false;
 }
 
-export async function ping(name: string, deps: Deps): Promise<void> {
+/** Calls a Space. Returns null when it answered, or what went wrong. */
+export async function ping(name: string, stage: string, deps: Deps): Promise<string | null> {
+  let problem: string;
   try {
     const res = await deps.fetch(healthUrl(name), { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    await res.body?.cancel();
-    console.log(`Ping ${name}: ${res.status}`);
+    if (res.ok) {
+      await res.body?.cancel();
+      console.log(`Ping ${name}: ${res.status}, stage ${stage}`);
+      return null;
+    }
+    problem = `${res.status} ${plainText(await res.text())}`.trim();
   } catch (error) {
-    console.warn(`Ping ${name} failed: ${errorName(error)}`);
+    problem = errorName(error);
   }
+  console.warn(`Ping ${name} failed: ${problem}, stage ${stage}`);
+  return problem;
+}
+
+/** The start of an error page or message, without its markup. */
+function plainText(body: string): string {
+  return body
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, DETAIL_LENGTH);
 }
 
 /** Returns what happened, in words that fit an alert. */
@@ -166,4 +186,26 @@ export async function loadState(kv: Env["STATE"]): Promise<State> {
 
 export async function saveState(kv: Env["STATE"], state: State): Promise<void> {
   await kv.put(STATE_KEY, JSON.stringify(state));
+}
+
+/** Failed calls in a row per kept Space, and whether Discord has been told. */
+export type Pings = Record<string, { failures: number; alerted: boolean }>;
+
+/** Reads the call record; a missing or damaged one counts as empty. */
+export async function loadPings(kv: Env["STATE"]): Promise<Pings> {
+  let stored: unknown;
+  try {
+    stored = JSON.parse((await kv.get(PINGS_KEY)) ?? "{}");
+  } catch {
+    console.warn("The stored pings are not JSON, starting from zero");
+  }
+  const pings: Pings = {};
+  for (const [name, value] of Object.entries(stored ?? {})) {
+    if (Number.isInteger(value?.failures)) pings[name] = { failures: value.failures, alerted: value.alerted === true };
+  }
+  return pings;
+}
+
+export async function savePings(kv: Env["STATE"], pings: Pings): Promise<void> {
+  await kv.put(PINGS_KEY, JSON.stringify(pings));
 }

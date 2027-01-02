@@ -9,9 +9,10 @@ One Cron Trigger runs at minute 7 of every hour (UTC):
 1. Read the stage of every public Space of the account.
 2. Call n8n's `/healthz/readiness`. This request also keeps n8n awake.
 3. After 3 failures in a row, restart n8n, at most twice until it is ready again.
-4. Every 6 hours, call `/healthz` on the other Spaces in `KEEP_AWAKE`. Free Spaces sleep after 48 hours without use.
+4. Call `/healthz` on the other Spaces in `KEEP_AWAKE`. Free Spaces sleep after 48 hours without use, and a Space can also stop earlier.
+5. After 2 failed calls in a row to one of those Spaces, send its stage and its last answer to Discord. Those Spaces are never restarted.
 
-Alerts go to a Discord webhook when a problem starts, when it changes, and when n8n is ready again.
+Alerts go to a Discord webhook when a problem starts, when it changes, and when n8n is ready again. A Space in `KEEP_AWAKE` gets one alert when it stops answering and one when it answers again. A paused Space is skipped without an alert.
 
 ## When a restart is held
 
@@ -28,7 +29,7 @@ Variables in `wrangler.jsonc`:
 | `DRY_RUN` | Only `"false"` turns restarts on. Any other value reports them without requesting them |
 | `N8N_READINESS_URL` | The readiness address to check |
 | `KEEP_AWAKE` | JSON array of the other Spaces to keep awake |
-| `PING_EVERY_HOURS` | How often to call them |
+| `PING_EVERY_HOURS` | How often to call them, in hours |
 
 Set `DRY_RUN` to `"true"` during an n8n upgrade, so a database migration is not interrupted.
 
